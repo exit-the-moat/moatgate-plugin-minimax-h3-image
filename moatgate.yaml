@@ -1,0 +1,116 @@
+schema: 1
+id: minimax-h3-image
+version: 1.0.0
+display_name: "MiniMax-H3-Image (16.8 MP & 2048²)"
+summary: "50B DiT + 32B Qwen3-VL native 16.8 MP / 2048² image generation & multi-ref editing on 1, 2 or 4 p150a; user-sourced HF download + local quantization tooling only"
+modality: image
+api: [POST /v1/images/generations, POST /v1/images/edits]
+model_names: [minimax-h3-image, minimax-h3-image-edit, minimax-h3-image-bf4]
+runtime:
+  tt_metal: de59f8a
+  entry: [python, -u, -m, adapter.server]
+  fake_entry: [python, -m, adapter.fake_runner]
+  close_marker: "minimax-h3-image: mesh closed|clean close done|MOATGATE_CLOSED"
+  ready_marker: "READY"
+  open_failure:
+    - "Timed out while waiting for active ethernet core"
+  phases:
+    - {match: "cache_build|converting|quantiz", phase: cache_build}
+    - {match: "(?i)warm", phase: warmup}
+topologies:
+  - name: 1card
+    cards: 1
+    env: {H3IMG_SP: "1", H3_FFN_WDTYPE: bf8}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: 8
+    max_concurrency: 1
+    queue_depth: 8
+    reset_after_stop: unclean
+  - name: 2card
+    cards: 2
+    links: required
+    mesh: [1, 2]
+    env: {H3IMG_SP: "2", H3_FFN_WDTYPE: bf8}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: 8
+    max_concurrency: 1
+    queue_depth: 8
+    reset_after_stop: always
+  - name: 4card
+    cards: 4
+    links: required
+    mesh: [1, 4]
+    env: {H3IMG_SP: "4", H3_FFN_WDTYPE: bf8}
+    card_dram_gb: 27.7
+    host_ram_gb: unmeasured
+    cpu_threads: 8
+    max_concurrency: 1
+    queue_depth: 8
+    reset_after_stop: always
+  - name: 4card-bf4
+    cards: 4
+    links: required
+    mesh: [1, 4]
+    env: {H3IMG_SP: "4", H3_FFN_WDTYPE: bf4}
+    card_dram_gb: 21.4
+    host_ram_gb: unmeasured
+    cpu_threads: 8
+    max_concurrency: 1
+    queue_depth: 8
+    reset_after_stop: always
+  - name: 4card-sparse
+    cards: 4
+    links: required
+    mesh: [1, 4]
+    env: {H3IMG_SP: "4", H3_FFN_WDTYPE: bf4, H3_SDPA_SPARSE: "0.35"}
+    card_dram_gb: 21.4
+    host_ram_gb: unmeasured
+    cpu_threads: 8
+    max_concurrency: 1
+    queue_depth: 8
+    reset_after_stop: always
+models:
+  - repo: MiniMaxAI/MiniMax-H3-Image
+    revision: main
+    local_name: minimax-h3-image
+    size_gb: 64.0
+    licence: "MiniMax H3 Community License (User-Sourced HF Download)"
+    quantize:
+      entry: [python, -u, -m, adapter.quantize]
+      label: "Local BF8/BF4 DiT + 43.7 MB AdaLN LUT + 2D ViT VAE + TeTP4 quantization"
+      format: bf8+bf4
+      cache_subdir: h3img_quant
+      keep_raw: true
+      notes: "Runs locally on your machine after downloading upstream weights directly from Hugging Face. Moatgate never hosts or redistributes MiniMax weights."
+licence:
+  spdx: LicenseRef-MiniMax-H3-Community
+  osi: false
+  ai_disclosure: true
+  summary: "MiniMax H3 Community License: weights download directly from Hugging Face on your machine; you are solely responsible for verifying territorial eligibility or obtaining MiniMax authorization."
+  restrictions:
+    - "Moatgate provides ONLY the local runner and quantization tooling — zero weights (original or quantized) are hosted or redistributed"
+    - "End user is responsible for complying with the MiniMax H3 Community License, territorial restrictions, and Acceptable Use Policy before downloading from Hugging Face"
+    - "All generated and edited images must carry clear AI-generated disclosure"
+fake: true
+requires:
+  plugin_api: 1
+  moatgate: ">=0.1, <0.5"
+  runtime: image:de59f8a
+  firmware: ">=19.15.0"
+  tt_kmd: ">=2.11.0"
+  arch: blackhole
+  boards: [p150a]
+build:
+  kind: none
+  steps: []
+permissions:
+  network_at_runtime: false
+  host_ram_gb: unmeasured
+  writes: [cache]
+cache_gb: {1card: 36, 2card: 36, 4card: 36, 4card-bf4: 26, 4card-sparse: 26}
+facts:
+  - {fact: "SP=4 Dense: 3.18 s in-mem / 3.52 s PNG (2048²); 12.40 s in-mem / 13.65 s PNG (16.8 MP)", source: "Episode 8 benchmark report"}
+  - {fact: "4-card DP=4 sustained PNG throughput: 2,092 img/h (2048²) and 432 img/h (16.8 MP)", source: "Episode 8 benchmark report"}
+  - {fact: "Full 82B pipeline (TeTP4 + bf4 DiT + Refiner + 2D ViT VAE) fits in 21.4 GB/card", source: "Episode 8 benchmark report"}
