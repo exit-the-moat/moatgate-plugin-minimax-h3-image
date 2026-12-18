@@ -31,27 +31,51 @@ if [[ -z "$PY_BIN" ]]; then
 fi
 
 CHILD_PID=""
+CHILD_RC=1
+STOP_SIGNALLED=0
 CLEANED=0
+on_signal() {
+  STOP_SIGNALLED=1
+  cleanup 0
+  exit "$CHILD_RC"
+}
 cleanup() {
+  local exit_rc="${1:-$?}"
   if [[ "$CLEANED" -eq 1 ]]; then return; fi
   CLEANED=1
   trap - TERM INT EXIT
-  if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
-    kill -TERM "$CHILD_PID" 2>/dev/null || true
-    wait "$CHILD_PID" 2>/dev/null || true
+  local clean=0
+  if [[ "$STOP_SIGNALLED" -eq 1 ]]; then
+    if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
+      kill -TERM "$CHILD_PID" 2>/dev/null || true
+      CHILD_RC=0
+      wait "$CHILD_PID" 2>/dev/null || CHILD_RC=$?
+      if [[ "$CHILD_RC" -eq 0 ]]; then
+        clean=1
+      fi
+    elif [[ "$CHILD_RC" -eq 0 ]]; then
+      clean=1
+    fi
+  elif [[ "$exit_rc" -eq 0 && "$CHILD_RC" -eq 0 ]]; then
+    clean=1
   fi
-  echo "MOATGATE_CLOSED"
+  if [[ "$clean" -eq 1 ]]; then
+    echo "MOATGATE_CLOSED"
+  fi
 }
-trap cleanup TERM INT EXIT
+trap on_signal TERM INT
+trap 'cleanup $?' EXIT
 
 export H3IMG_IN_CONTAINER="$IN_CONTAINER"
 export H3IMG_CARDS="$CARDS"
 export SERVE_HOST="127.0.0.1"
 export SERVE_PORT="$PORT"
 export H3IMG_ROOT="${H3IMG_ROOT:-/opt/h3img}"
-export H3IMG_CACHE_DIR="${MOATGATE_CACHE_DIR:-/mnt/nvme/h3img/cache}"
+export H3IMG_CACHE_DIR="${MOATGATE_CACHE_DIR:-${H3IMG_CACHE_DIR:-/data/cache/minimax-h3-image}}"
 
 "$PY_BIN" -u "${SCRIPT_DIR}/h3img_http.py" &
 CHILD_PID=$!
-wait "$CHILD_PID"
+CHILD_RC=0
+wait "$CHILD_PID" || CHILD_RC=$?
 CHILD_PID=""
+exit "$CHILD_RC"

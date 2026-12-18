@@ -21,14 +21,49 @@ H3IMG_ROOT = Path(os.environ.get("H3IMG_ROOT", "/opt/h3img"))
 IN_CONTAINER = os.environ.get("H3IMG_IN_CONTAINER") == "1" or Path("/run/.containerenv").exists()
 
 
+_SECRET_SUBSTRINGS = (
+    "PASSWORD", "PASSWD", "SECRET", "TOKEN", "API_KEY", "APIKEY",
+    "PRIVATE_KEY", "ACCESS_KEY", "CREDENTIAL", "AUTH", "COOKIE",
+    "OIDC", "JWT", "SIGNING_KEY",
+)
+_SAFE_ENV_EXACT = frozenset({
+    "PATH", "HOME", "USER", "LOGNAME", "LANG", "TERM", "TZ", "SHELL",
+    "TMPDIR", "TEMP", "TMP", "PYTHONPATH", "PYTHONUNBUFFERED",
+    "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE", "VIRTUAL_ENV",
+    "LD_LIBRARY_PATH", "ARCH_NAME",
+    "OMP_NUM_THREADS", "OMP_WAIT_POLICY", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+    "HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "TRANSFORMERS_CACHE",
+    "TORCH_HOME", "HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE",
+    "SYSTEMROOT", "COMSPEC", "WINDIR",
+})
+_SAFE_ENV_PREFIXES = ("LC_", "XDG_", "TT_", "TTNN_", "MOATGATE_", "H3_", "H3IMG_")
+
+
+def _clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    env: dict[str, str] = {}
+    for k, v in os.environ.items():
+        ku = k.upper()
+        if any(s in ku for s in _SECRET_SUBSTRINGS):
+            continue
+        if k in _SAFE_ENV_EXACT or ku.startswith(_SAFE_ENV_PREFIXES):
+            env[k] = v
+    if extra:
+        env.update(extra)
+    return env
+
+
 def _resolve_model_dir() -> Path | None:
     for p in os.environ.get("MOATGATE_MODEL_PATHS", "").split(os.pathsep):
         if p and Path(p).is_dir():
             return Path(p)
-    for cand in (
+    cands = [
         Path(os.environ.get("MOATGATE_MODELS_DIR", "/data/models/hf")) / "MiniMaxAI/MiniMax-H3-Image@main",
-        Path("/mnt/nvme/h3img/raw"),
-    ):
+    ]
+    for env_key in ("MOATGATE_WEIGHTS_DIR", "H3IMG_MODEL_DIR"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            cands.append(Path(val))
+    for cand in cands:
         if cand.is_dir():
             return cand
     return None
@@ -61,16 +96,17 @@ def _run_h3img(prompt: str, size: str, steps: int, seed: int, refs: list[bytes])
             rp = td_p / f"ref_{idx}.png"
             rp.write_bytes(raw)
             prep_cmd.extend(["--ref", str(rp)])
-        subprocess.run(prep_cmd, check=True)
+        env = _clean_env()
+        subprocess.run(prep_cmd, env=env, check=True)
         if IN_CONTAINER:
             native_py = H3IMG_ROOT / "pylib" / "h3img_run_native.py"
             if not native_py.is_file():
                 raise RuntimeError(f"In-container MiniMax-H3-Image runner not mounted at {native_py}")
             subprocess.run([sys.executable, str(native_py), "--cards", CARDS, "--bundle", str(bundle),
-                            "--steps", str(steps), "--out", str(out_png)], check=True)
+                            "--steps", str(steps), "--out", str(out_png)], env=env, check=True)
         else:
             subprocess.run(["bash", str(fast_sh), "--cards", CARDS, "--bundle", str(bundle),
-                            "--steps", str(steps), "--out", str(out_png)], check=True)
+                            "--steps", str(steps), "--out", str(out_png)], env=env, check=True)
         if not out_png.is_file():
             raise RuntimeError("MiniMax-H3-Image produced no output PNG")
         return out_png.read_bytes()

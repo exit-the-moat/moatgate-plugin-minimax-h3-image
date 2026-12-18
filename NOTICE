@@ -1,0 +1,7 @@
+Moatgate plugin: MiniMax-H3-Image
+Copyright 2026 Exit the Moat
+
+This product includes software developed as part of the Exit the Moat project
+(https://github.com/exit-the-moat). Zero model weights are hosted or redistributed
+by this plugin; model weights are downloaded directly by the user from Hugging Face
+under the MiniMax H3 Community License (MODEL_LICENCE.md).
