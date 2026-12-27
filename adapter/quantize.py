@@ -68,7 +68,7 @@ def main() -> int:
             print("MOATGATE_QUANT_PROGRESS 1.00 Local quantization complete", flush=True)
         return rc
 
-    pylib = Path(os.environ.get("H3IMG_PYLIB_DIR", "/opt/h3img/pylib"))
+    pylib = Path(os.environ.get("H3IMG_PYLIB_DIR", str(Path(__file__).resolve().parent.parent / "engine" / "pylib")))
     prep = pylib / "h3img_prep.py"
     adaln = pylib / "h3img_adaln_cache.py"
     if not prep.is_file():

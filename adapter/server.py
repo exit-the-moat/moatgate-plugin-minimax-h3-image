@@ -25,7 +25,6 @@ def main() -> None:
         cmd_env_var="MOATGATE_H3IMG_CMD",
         script_candidates=[
             PLUGIN_DIR / "adapter" / "serve.sh",
-            Path("/opt/h3img/serve.sh"),
         ],
         health_paths=("/health",),
         routes=("/v1/images/generations", "/v1/images/edits"),

@@ -1,4 +1,4 @@
-"""Container-aware HTTP bridge server for MiniMax-H3-Image (/opt/h3img)."""
+"""Container-aware HTTP bridge server for MiniMax-H3-Image."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from pathlib import Path
 HOST = os.environ.get("SERVE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("SERVE_PORT", "8093"))
 CARDS = os.environ.get("H3IMG_CARDS") or os.environ.get("MOATGATE_CARDS") or "0"
-H3IMG_ROOT = Path(os.environ.get("H3IMG_ROOT", "/opt/h3img"))
+H3IMG_ROOT = Path(os.environ.get("H3IMG_ROOT", str(Path(__file__).resolve().parent.parent / "engine")))
 IN_CONTAINER = os.environ.get("H3IMG_IN_CONTAINER") == "1" or Path("/run/.containerenv").exists()
 
 

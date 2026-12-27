@@ -6,6 +6,7 @@ set -euo pipefail
 # /health, /v1/images/generations, /v1/images/edits via adapter/h3img_http.py.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 IN_CONTAINER=0
 if [[ -f /run/.containerenv || -f /.dockerenv ]]; then
   IN_CONTAINER=1
@@ -70,7 +71,7 @@ export H3IMG_IN_CONTAINER="$IN_CONTAINER"
 export H3IMG_CARDS="$CARDS"
 export SERVE_HOST="127.0.0.1"
 export SERVE_PORT="$PORT"
-export H3IMG_ROOT="${H3IMG_ROOT:-/opt/h3img}"
+export H3IMG_ROOT="${H3IMG_ROOT:-${PLUGIN_DIR}/engine}"
 export H3IMG_CACHE_DIR="${MOATGATE_CACHE_DIR:-${H3IMG_CACHE_DIR:-/data/cache/minimax-h3-image}}"
 
 "$PY_BIN" -u "${SCRIPT_DIR}/h3img_http.py" &
